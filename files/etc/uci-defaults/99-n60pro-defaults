@@ -8,12 +8,16 @@
 # always ends with `exit 0`.
 
 # v13: default LAN 192.168.10.1/24 (user decision; chosen to avoid overlapping the modem LAN).
-# DHCP range/lease stay at defaults (start 100, limit 150), so clients get
+# DHCP range stays at defaults (start 100, limit 150), so clients get
 # 192.168.10.100-249 with gateway 192.168.10.1.
+# 2026-12-11: DHCP 租期定 7d（用户定；原为 OpenWrt 默认 12h）。
 # This only applies on first boot of a fresh flash (script deletes itself);
 # it does not change the LAN of an already-running router.
 uci -q set network.lan.ipaddr='192.168.10.1'
 uci -q commit network
+
+uci -q set dhcp.lan.leasetime='7d'
+uci -q commit dhcp
 
 # Disable wireless by default (wired main router)
 uci -q set wireless.radio0.disabled='1'
