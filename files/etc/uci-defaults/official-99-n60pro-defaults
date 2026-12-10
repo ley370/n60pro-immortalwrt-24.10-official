@@ -1,0 +1,59 @@
+#!/bin/sh
+# 99-n60pro-defaults - first-boot settings for the N60 Pro custom build
+# Runs once on first boot, then deletes itself.
+#
+# v4: use `uci -q` (quiet) so a single failing line cannot abort the script
+# or block its deletion (a uci-defaults script that exits non-zero may be
+# kept and re-run on every boot, overwriting manual changes). The script
+# always ends with `exit 0`.
+
+# v13: default LAN 192.168.10.1/24 (user decision; chosen to avoid overlapping the modem LAN).
+# DHCP range stays at defaults (start 100, limit 150), so clients get
+# 192.168.10.100-249 with gateway 192.168.10.1.
+# 2026-12-11: DHCP 租期定 7d（用户定；原为 OpenWrt 默认 12h）。
+# This only applies on first boot of a fresh flash (script deletes itself);
+# it does not change the LAN of an already-running router.
+uci -q set network.lan.ipaddr='192.168.10.1'
+uci -q commit network
+
+uci -q set dhcp.lan.leasetime='7d'
+uci -q commit dhcp
+
+# Disable wireless by default (wired main router)
+uci -q set wireless.radio0.disabled='1'
+uci -q set wireless.radio1.disabled='1'
+uci -q commit wireless
+
+# Default LuCI theme: Argon
+uci -q set luci.main.mediaurlbase='/luci-static/argon'
+# Default LuCI language: Simplified Chinese
+uci -q set luci.main.lang='zh_cn'
+uci -q commit luci
+
+# Swap autostart (2026-12-11, user asked: 99 脚本里加 swap 自启)
+# The 512 MB swapfile lives on the USB extroot (/overlay/swapfile, made by
+# hand 2026-12-10 with dd + mkswap); it only buys time against a Mihomo OOM,
+# it does not cure the BT connection flood. This script runs once on first
+# boot, so it (1) turns swap on now if the file already exists, and
+# (2) appends a guarded line to /etc/rc.local so swap comes back on every
+# later boot (rc.local runs after extroot is mounted). The [ -f ... ] guard
+# matters: on a fresh flash without extroot, /overlay is the 58 MB internal
+# UBIFS with no swapfile, so nothing happens. The file is never created
+# here: a 512 MB dd on the internal overlay would fill it. To make the
+# swapfile once (on the extroot): dd if=/dev/zero of=/overlay/swapfile
+# bs=1M count=512 && mkswap /overlay/swapfile. Idempotent: the rc.local
+# line is only added if not already present (reflash-safe).
+if [ -f /overlay/swapfile ]; then
+  swapon /overlay/swapfile 2>/dev/null
+  logger -t n60pro-defaults "swap on: /overlay/swapfile"
+fi
+if ! grep -q '/overlay/swapfile' /etc/rc.local 2>/dev/null; then
+  if grep -q '^exit 0$' /etc/rc.local 2>/dev/null; then
+    sed -i '/^exit 0$/i [ -f /overlay/swapfile ] && swapon /overlay/swapfile 2>/dev/null' /etc/rc.local
+    logger -t n60pro-defaults "rc.local: swap autostart added"
+  else
+    logger -t n60pro-defaults "rc.local: no exit 0 line, swap autostart NOT added"
+  fi
+fi
+
+exit 0
